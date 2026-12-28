@@ -101,7 +101,7 @@ a.chiama {display: block; margin: .6rem 0; padding: .8rem; border-radius: 12px; 
 .impatto {font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #52625D;}
 .impatto.forte {color: #A93A22;}
 @media (max-width: 480px) {
-  [data-testid="stTabs"] [role="tablist"] {gap: 0; padding: .25rem;}
+  [data-testid="stTabs"] [role="tablist"] {display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: .25rem;}
   [data-testid="stTabs"] [role="tab"] {padding: .55rem 0;}
   [data-testid="stTabs"] [role="tab"] p {font-size: .92rem;}
 }

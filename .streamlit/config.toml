@@ -1,0 +1,30 @@
+[theme]
+base = "light"
+primaryColor = "#1F4D43"
+backgroundColor = "#F2F5F3"
+secondaryBackgroundColor = "#E4EBE7"
+textColor = "#1B2A26"
+borderColor = "#D5DEDA"
+baseRadius = "12px"
+font = "Figtree, sans-serif"
+headingFont = "Marcellus, serif"
+
+[[theme.fontFaces]]
+family = "Figtree"
+url = "app/static/figtree.woff2"
+weight = "300 900"
+
+[[theme.fontFaces]]
+family = "Marcellus"
+url = "app/static/marcellus.woff2"
+weight = 400
+
+[server]
+enableStaticServing = true
+maxUploadSize = 20
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

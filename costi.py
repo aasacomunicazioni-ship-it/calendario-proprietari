@@ -1,4 +1,4 @@
-"""Scrive i check-out nel file "Appartamenti in gestione", dove si calcola il costo delle pulizie."""
+"""Scrive i check-out nei file mensili degli appartamenti in gestione, dove si calcola il costo delle pulizie."""
 
 from __future__ import annotations
 
@@ -9,12 +9,15 @@ import requests
 from prenotazioni import Prenotazione
 
 
+PRIMO_MESE = date(2026, 11, 1)  # i mesi prima sono chiusi, come nello script
+
+
 class ErroreCosti(Exception):
     """Problema da mostrare a chi salva."""
 
 
 class CostiCollegati:
-    """Il file vero, raggiunto con lo script collegamento_costi.gs."""
+    """I file veri, uno per mese, raggiunti con lo script collegamento_costi.gs."""
 
     def __init__(self, indirizzo: str):
         self._indirizzo = indirizzo.strip()
@@ -27,12 +30,12 @@ class CostiCollegati:
         righe = [{"scheda": p.appartamento, "uscita": str(p.partenza), "entrata": str(p.arrivo),
                   "persone": p.persone or "", **p.altro} for p in prenotazioni]
         try:
-            risposta = requests.post(self._indirizzo, timeout=40, json={
+            risposta = requests.post(self._indirizzo, timeout=90, json={
                 "azione": "salva", "righe": righe,
                 "togli": [{"scheda": a, "uscita": str(g)} for a, g in tolte]})
             dati = risposta.json()
         except (requests.RequestException, ValueError) as e:
-            raise ErroreCosti("Il file dei costi non risponde. Riprova tra poco: non si creano doppioni.") from e
+            raise ErroreCosti("I file dei costi non rispondono. Riprova tra poco: non si creano doppioni.") from e
         if not dati.get("ok"):
             raise ErroreCosti(dati.get("errore") or "Il file dei costi ha dato un errore.")
         return dati

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -20,6 +21,7 @@ from costi import CostiCollegati, CostiProva, ErroreCosti
 from foto import ErroreFoto, leggi_righe, prepara_lettore
 from mensile import ErroreFile, Lettura
 from prenotazioni import Prenotazione, apri, capisci, leggi_prenotazioni, riconosci
+from resoconto import chiede_report, mese_chiesto, report
 
 CARTELLA = Path(__file__).parent
 SECONDI_DI_PASSEGGIATA = 3  # Bonita cammina almeno questo, anche se la lettura è più veloce
@@ -135,6 +137,10 @@ def salva(prenotazioni: list[Prenotazione], appartamento: str, oggi) -> list[str
 def ricevi(testo: str, file, appartamento: str, oggi) -> tuple[bool, str]:
     """Se è andata bene e la risposta da mostrare."""
     try:
+        if not file and chiede_report(testo, oggi):
+            movimenti = [v for v in prossimi_movimenti(leggi_foglio(), date.min)
+                         if v.testo("Appartamento") == appartamento]
+            return True, report(movimenti, mese_chiesto(testo, oggi), oggi)
         trovate, dubbi = leggi(testo, file, appartamento, oggi)
         tutte = completa(testo, trovate)
         if not tutte:
@@ -148,7 +154,7 @@ def ricevi(testo: str, file, appartamento: str, oggi) -> tuple[bool, str]:
     except (ErroreBot, ErroreFoto, ErroreFile) as e:
         return False, str(e)
     except (ErroreCosti, ErroreArchivio):
-        return False, "In questo momento non riesco a salvare. Riprova tra qualche minuto."
+        return False, "In questo momento il calendario non risponde. Riprova tra qualche minuto."
     st.session_state.pop("sospese", None)
     return True, "**Ricevuto, grazie!**\n" + "\n".join(f"- {r}" for r in righe) + "\n\n" + "\n\n".join(
         [*dubbi[:5], "Se c'è un errore, scrivi di nuovo le date giuste."])
@@ -179,10 +185,10 @@ def main() -> None:
         (esito.success if bene else esito.warning)(messaggio, icon="✅" if bene else "✋")
     mandati, riquadro = st.session_state.get("mandati", 0), st.empty()
     with riquadro.container(border=True, key="file-prenotazioni"):
-        testo = st.text_area("Messaggio", key=f"testo-{mandati}", height=170, max_chars=4000,
+        testo = st.text_area("Messaggio", key=f"testo-{mandati}", height=200, max_chars=4000,
                              label_visibility="collapsed", placeholder="Scrivi qui arrivi, partenze e numero di "
                              "persone, o eventuali modifiche e cancellazioni.\n\nPer esempio: dal 5 all'8 gennaio, "
-                             "2 persone")
+                             "2 persone.\n\nPuoi anche chiedermi: fammi il report di gennaio.")
         file = st.file_uploader("oppure carica una foto o un file Excel", key=f"file-{mandati}",
                                 type=["png", "jpg", "jpeg", "webp", "xlsx", "xls", "csv"],
                                 help="Se nella foto ci sono nomi o numeri di telefono, ritagliala prima.")

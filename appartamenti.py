@@ -21,8 +21,8 @@ STRUTTURE = {AURELIA: r"(?:via\s+)?aurelia\s+antica(?:\s+suites?)?",
 
 # Di questi si fanno solo le pulizie: arrivi e partenze arrivano dal file del mese.
 IN_GESTIONE = ("806", "811", "821", "823", "112", "350", "338", "349", "462", "343")
-# Di questi si riceve solo il calendario; degli altri in gestione si seguono anche le prenotazioni.
-SOLO_PULIZIE = ("811", "338", "349", "350", "462")
+# I proprietari di questi mandano da soli il calendario, con un link personale
+CON_LINK = ("811", "821", "823", "338", "349", "350", "462")
 
 # Appartamento e struttura: usato solo dalla versione di prova.
 ELENCO_DI_PROVA = {}

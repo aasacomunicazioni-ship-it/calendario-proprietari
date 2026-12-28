@@ -7,7 +7,7 @@ import hmac
 from dataclasses import dataclass, field
 from datetime import date
 
-from appartamenti import SOLO_PULIZIE
+from appartamenti import CON_LINK
 from archivio import ARRIVI, DAL_FILE, Voce, chiave_movimento
 from prenotazioni import Prenotazione
 
@@ -22,7 +22,7 @@ def link(indirizzo: str, appartamento: str, chiave: str) -> str:
 
 def riconosci_link(appartamento: str, scritto: str, chiave: str) -> str:
     """L'appartamento del link, o niente se il codice non è il suo."""
-    if appartamento in SOLO_PULIZIE and hmac.compare_digest(codice(appartamento, chiave), scritto):
+    if appartamento in CON_LINK and hmac.compare_digest(codice(appartamento, chiave), scritto):
         return appartamento
     return ""
 

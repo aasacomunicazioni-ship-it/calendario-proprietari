@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from appartamenti import ELENCO_DI_PROVA, IN_GESTIONE, SOLO_PULIZIE
+from appartamenti import ELENCO_DI_PROVA, IN_GESTIONE, CON_LINK
 
 ROMA = ZoneInfo("Europe/Rome")
 
@@ -80,7 +80,7 @@ MOVIMENTI = ["Partenza", "Arrivo"]
 ORARI_STANDARD = {"Partenza": time(11), "Arrivo": time(15)}  # se nessuno dice l'orario
 
 SCELTE = {"Chi": ASSEGNATARI, "Stato": STATI, "Urgenza": URGENZE,
-          "Movimento": MOVIMENTI, "Divano letto": ["Sì", "No"], "Scritto da": [*PERSONE, *(f"Proprietario {a}" for a in SOLO_PULIZIE)],
+          "Movimento": MOVIMENTI, "Divano letto": ["Sì", "No"], "Scritto da": [*PERSONE, *(f"Proprietario {a}" for a in CON_LINK)],
           "Chiuso da": PERSONE}
 COLONNE_DATA = {"Data", "Scadenza", "Dal", "Al"}
 COLONNE_ORA = {"Orario"}

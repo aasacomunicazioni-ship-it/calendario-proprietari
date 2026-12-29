@@ -92,7 +92,7 @@ MOVIMENTI = ["Partenza", "Arrivo"]
 ORARI_STANDARD = {"Partenza": time(11), "Arrivo": time(15)}  # se nessuno dice l'orario
 
 SCELTE = {"Chi": ASSEGNATARI, "Stato": STATI, "Urgenza": URGENZE,
-          "Movimento": MOVIMENTI, "Divano letto": ["Sì", "No"], "Scritto da": [*PERSONE, *(f"Proprietario {a}" for a in CON_LINK)],
+          "Movimento": MOVIMENTI, "Divano letto": ["Sì", "No"], "Scritto da": [*PERSONE, *(f"Proprietario {a}" for a in CON_LINK), "File in gestione"],
           "Chiuso da": PERSONE}
 COLONNE_DATA = {"Data", "Scadenza", "Dal", "Al"}
 COLONNE_ORA = {"Orario"}

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from copy import deepcopy
 from datetime import date
 from pathlib import Path
+from time import time_ns
 
 import streamlit as st
 
@@ -24,8 +26,8 @@ from prenotazioni import Prenotazione, apri, capisci, leggi_prenotazioni, ricono
 from resoconto import chiede_report, mese_chiesto, report
 
 CARTELLA = Path(__file__).parent
-# Dopo un aggiornamento i moduli si ricaricano: quello che era in memoria va ricreato, altrimenti la pagina si ferma.
-VERSIONE = max(f.stat().st_mtime_ns for f in CARTELLA.glob("*.py"))
+# Cambia ogni volta che i moduli si ricaricano: gli oggetti tenuti in memoria con quelli vecchi non si usano più.
+VERSIONE = time_ns()
 SECONDI_DI_PASSEGGIATA = 3  # Bonita cammina almeno questo, anche se la lettura è più veloce
 SALUTO = "Ciao, sono Bonita! Scrivi qui di che cosa mi devo occupare per il tuo appartamento nel prossimo mese."
 LETTURE_AL_GIORNO = 15  # per appartamento: l'uso gratuito del bot è condiviso
@@ -70,13 +72,13 @@ def letture_fatte() -> Counter:
     return Counter()
 
 
-@st.cache_data(ttl=60, show_spinner="Un momento...")
+@st.cache_resource(ttl=60, show_spinner="Un momento...")
 def _leggi_foglio(versione: int):
     return apri_archivio().leggi()
 
 
 def leggi_foglio():
-    return _leggi_foglio(VERSIONE)
+    return deepcopy(_leggi_foglio(VERSIONE))
 
 
 def appartamento_del_link() -> str:

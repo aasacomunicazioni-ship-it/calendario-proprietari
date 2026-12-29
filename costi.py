@@ -29,11 +29,17 @@ class CostiCollegati:
         """
         righe = [{"scheda": p.appartamento, "uscita": str(p.partenza), "entrata": str(p.arrivo),
                   "persone": p.persone or "", **p.altro} for p in prenotazioni]
+        return self._chiedi(azione="salva", righe=righe, togli=[{"scheda": a, "uscita": str(g)} for a, g in tolte])
+
+    def leggi(self, da: date, a: date) -> tuple[list[Prenotazione], list[str]]:
+        """I soggiorni con un arrivo o una partenza tra due giorni compresi, e le righe da correggere a mano."""
+        dati = self._chiedi(azione="leggi", da=str(da), a=str(a))
+        return [Prenotazione(r["scheda"], date.fromisoformat(r["entrata"]), date.fromisoformat(r["uscita"]),
+                             int(r["persone"])) for r in dati["righe"]], dati["problemi"]
+
+    def _chiedi(self, **richiesta) -> dict:
         try:
-            risposta = requests.post(self._indirizzo, timeout=90, json={
-                "azione": "salva", "righe": righe,
-                "togli": [{"scheda": a, "uscita": str(g)} for a, g in tolte]})
-            dati = risposta.json()
+            dati = requests.post(self._indirizzo, timeout=90, json=richiesta).json()
         except (requests.RequestException, ValueError) as e:
             raise ErroreCosti("I file dei costi non rispondono. Riprova tra poco: non si creano doppioni.") from e
         if not dati.get("ok"):

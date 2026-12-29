@@ -24,6 +24,8 @@ from prenotazioni import Prenotazione, apri, capisci, leggi_prenotazioni, ricono
 from resoconto import chiede_report, mese_chiesto, report
 
 CARTELLA = Path(__file__).parent
+# Dopo un aggiornamento i moduli si ricaricano: quello che era in memoria va ricreato, altrimenti la pagina si ferma.
+VERSIONE = max(f.stat().st_mtime_ns for f in CARTELLA.glob("*.py"))
 SECONDI_DI_PASSEGGIATA = 3  # Bonita cammina almeno questo, anche se la lettura è più veloce
 SALUTO = "Ciao, sono Bonita! Scrivi qui di che cosa mi devo occupare per il tuo appartamento nel prossimo mese."
 LETTURE_AL_GIORNO = 15  # per appartamento: l'uso gratuito del bot è condiviso
@@ -41,13 +43,21 @@ LINK_CHIAVE, GROQ_CHIAVE = segreto("LINK_CHIAVE"), segreto("GROQ_CHIAVE")
 
 
 @st.cache_resource
-def apri_archivio():
+def _apri_archivio(versione: int):
     return FoglioCollegato(COLLEGAMENTO) if COLLEGAMENTO else ArchivioProva()
 
 
+def apri_archivio():
+    return _apri_archivio(VERSIONE)
+
+
 @st.cache_resource
-def apri_costi():
+def _apri_costi(versione: int):
     return CostiCollegati(COLLEGAMENTO_COSTI) if COLLEGAMENTO_COSTI else CostiProva()
+
+
+def apri_costi():
+    return _apri_costi(VERSIONE)
 
 
 @st.cache_resource(show_spinner=False)
@@ -61,8 +71,12 @@ def letture_fatte() -> Counter:
 
 
 @st.cache_data(ttl=60, show_spinner="Un momento...")
-def leggi_foglio():
+def _leggi_foglio(versione: int):
     return apri_archivio().leggi()
+
+
+def leggi_foglio():
+    return _leggi_foglio(VERSIONE)
 
 
 def appartamento_del_link() -> str:
@@ -130,7 +144,7 @@ def salva(prenotazioni: list[Prenotazione], appartamento: str, oggi) -> list[str
                                 if v.testo("Movimento") == "Partenza"])
     if cambi.righe or cambi.tolte:
         apri_archivio().salva(da_salvare(cambi, f"Proprietario {appartamento}"), annulla=cambi.tolte)
-        leggi_foglio.clear()
+        _leggi_foglio.clear()
     return righe
 
 

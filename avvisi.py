@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from archivio import ARCHIVIO, ARRIVI, DA_SVOLGERE, Voce, leggi_data
+from archivio import ARCHIVIO, ARRIVI, DA_SVOLGERE, REGISTRO, Voce, leggi_data
 
 
 _MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
@@ -67,6 +67,28 @@ def prossimi_movimenti(dati: dict[str, list[Voce]], oggi: date) -> list[Voce]:
     voci = [v for v in dati[ARRIVI] if not v.esempio and (v.giorno("Data") or date.min) >= oggi]
     return sorted(voci, key=lambda v: (v.giorno("Data"), v.testo("Movimento") != "Partenza",
                                        v.testo("Orario")))
+
+
+@dataclass(frozen=True)
+class Giornata:
+    partenze: list[Voce]
+    arrivi: list[Voce]
+    da_fare: list[Voce]   # scadono oggi o sono in ritardo
+    scritte: list[Voce]   # lasciate oggi e non già elencate sopra
+    altre: list[Voce]
+    da_confermare: int
+
+
+def riguarda_oggi(dati: dict[str, list[Voce]], oggi: date) -> Giornata:
+    """Tutto quello che nel foglio riguarda oggi, ogni riga una volta sola."""
+    movimenti = [v for v in prossimi_movimenti(dati, oggi) if v.giorno("Data") == oggi and not v.annullata]
+    avviso = prepara_avviso(dati, oggi)
+    da_fare = [*avviso.scadute, *avviso.oggi]
+    scritte = [v for v in scritte_il(dati, oggi) if v not in movimenti and v not in da_fare]
+    return Giornata([v for v in movimenti if v.testo("Movimento") == "Partenza"],
+                    [v for v in movimenti if v.testo("Movimento") != "Partenza"], da_fare, scritte,
+                    [v for v in avviso.altre if v not in scritte],
+                    sum(not v.testo("Smistato") and not v.esempio for v in dati[REGISTRO]))
 
 
 def versioni(righe: list[Voce], struttura: str | None = None) -> dict[datetime, list[Voce]]:

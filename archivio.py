@@ -35,6 +35,11 @@ TARIFFE_FILE = "Tariffe file"
 SETTIMANALE_COMMENTI = "Settimanale commenti"
 SETTIMANALE_CONFRONTO = "Settimanale confronto"
 SETTIMANALE_PREZZI = "Settimanale prezzi"
+# Schede usate solo dalle email automatiche (cartella automazioni/).
+INVIATO = "Inviato alle pulizie"
+CONTROLLO = "Controllo"
+EMAIL_INVIATE = "Email automatiche"
+VELOCITA = "Velocità eventi"
 
 COLONNE = {
     MANUTENZIONI: ["Data", "Appartamento", "Cosa fare", "Chi", "Scadenza", "Stato",
@@ -65,9 +70,16 @@ COLONNE = {
                             "Prezzo mediano competitor", "Posizione"],
     SETTIMANALE_PREZZI: ["Aggiornato il", "Struttura", "Dal", "Al", "Prezzo attuale",
                          "Prezzo proposto", "Motivo"],
+    INVIATO: ["Inviato il", "Data", "Movimento", "Struttura", "Appartamento", "Orario", "Numero persone",
+              "Divano letto", "Richieste speciali", "Octorate"],
+    CONTROLLO: ["Ultima lettura", "Dati pronti", "Problemi"],
+    EMAIL_INVIATE: ["Inviato il", "Email"],
+    VELOCITA: ["Aggiornato il", "Struttura", "Evento", "Dal", "Al", "Notti vendute", "Notti totali", "Notti in più",
+               "Giorni dalla misura prima", "Notti a settimana", "Occupazione", "Occupazione in notti normali"],
 }
 FACOLTATIVE = (APPARTAMENTI, RUBRICA, COMPETITOR, COMPETITOR_MESI, COMPETITOR_PREZZI, TARIFFE_MESI, TARIFFE_FILE,
-               SETTIMANALE_COMMENTI, SETTIMANALE_CONFRONTO, SETTIMANALE_PREZZI)  # se mancano, il resto dell'app funziona lo stesso
+               SETTIMANALE_COMMENTI, SETTIMANALE_CONFRONTO, SETTIMANALE_PREZZI,
+               INVIATO, CONTROLLO, EMAIL_INVIATE, VELOCITA)  # se mancano, il resto dell'app funziona lo stesso
 
 DA_SVOLGERE = (MANUTENZIONI, CONSEGNE, PROBLEMI)
 DA_SVUOTARE = (MANUTENZIONI, CONSEGNE, PROBLEMI, ARRIVI, REGISTRO, ARCHIVIO)  # solo quello che scrive l'app

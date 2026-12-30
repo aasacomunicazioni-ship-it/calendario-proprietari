@@ -8,20 +8,20 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from copy import deepcopy
 from datetime import date
 from pathlib import Path
 from time import time_ns
 
 import streamlit as st
 
-from archivio import ArchivioProva, ErroreArchivio, FoglioCollegato, adesso, elenco_appartamenti
+from archivio import APPARTAMENTI, ARRIVI, ArchivioProva, ErroreArchivio, FoglioCollegato, adesso, copia, elenco_appartamenti
 from avvisi import prossimi_movimenti
 from bot import ErroreBot, leggi_messaggio, quante_persone
 from calendari import completa_uscite, confronta, da_salvare, errori, riconosci_link, soggiorni
 from costi import CostiCollegati, CostiProva, ErroreCosti
 from frasi import cancella, ha_date, prepara
 from foto import ErroreFoto, leggi_righe, prepara_lettore
+from lettura import LetturaRapida
 from mensile import ErroreFile, Lettura
 from prenotazioni import Prenotazione, apri, capisci, leggi_prenotazioni, riconosci
 from resoconto import chiede_report, mese_chiesto, report
@@ -47,7 +47,7 @@ LINK_CHIAVE, GROQ_CHIAVE = segreto("LINK_CHIAVE"), segreto("GROQ_CHIAVE")
 
 @st.cache_resource
 def _apri_archivio(versione: int):
-    return FoglioCollegato(COLLEGAMENTO) if COLLEGAMENTO else ArchivioProva()
+    return FoglioCollegato(COLLEGAMENTO, subito=True) if COLLEGAMENTO else ArchivioProva()
 
 
 def apri_archivio():
@@ -73,13 +73,21 @@ def letture_fatte() -> Counter:
     return Counter()
 
 
-@st.cache_resource(ttl=60, show_spinner="Un momento...")
-def _leggi_foglio(versione: int):
-    return apri_archivio().leggi()
+@st.cache_resource(show_spinner=False)
+def _leggi_foglio(versione: int) -> LetturaRapida:
+    return LetturaRapida(fresca=30, massima=60)
 
 
 def leggi_foglio():
-    return deepcopy(_leggi_foglio(VERSIONE))
+    archivio = apri_archivio()
+    return copia(_leggi_foglio(VERSIONE).leggi(lambda: archivio.leggi((ARRIVI, APPARTAMENTI))))
+
+
+def anticipa_foglio() -> None:
+    """Il foglio si legge mentre il proprietario scrive: quando preme "Invia" è già pronto."""
+    if COLLEGAMENTO:
+        archivio = apri_archivio()
+        _leggi_foglio(VERSIONE).anticipa(lambda: archivio.leggi((ARRIVI, APPARTAMENTI)))
 
 
 def appartamento_del_link() -> str:
@@ -157,8 +165,10 @@ def salva(prenotazioni: list[Prenotazione], appartamento: str, oggi) -> list[str
         righe.append(f"cancellata: {in_breve(p)}" if trovata else f"da cancellare, ma non la trovo: {in_breve(p)}")
     cambi = confronta(valide, movimenti, via, elenco_appartamenti(dati).get(appartamento, ""), oggi)
     # Prima i costi: rifarlo non crea doppioni, quindi se il foglio non risponde basta riprovare.
-    apri_costi().salva([p for p in valide if p.arrivo], [(appartamento, v.giorno("Data")) for v in cambi.tolte
-                                                         if v.testo("Movimento") == "Partenza"])
+    intere = [p for p in valide if p.arrivo]
+    via_dai_costi = [(appartamento, v.giorno("Data")) for v in cambi.tolte if v.testo("Movimento") == "Partenza"]
+    if intere or via_dai_costi:
+        apri_costi().salva(intere, via_dai_costi)
     if sole := [p for p in valide if not p.arrivo]:
         try:
             apri_costi().salva(sole)
@@ -214,6 +224,7 @@ def main() -> None:
         st.markdown("<div class='testata'><div class='nome'>Calendario pulizie</div></div>", unsafe_allow_html=True)
         st.error("Questo link non è valido. Chiedi ad AASA il link del tuo appartamento.")
         return
+    anticipa_foglio()
     prova = "" if COLLEGAMENTO else "<div class='giorno'><span class='prova'>Versione di prova</span></div>"
     st.markdown(f"<div class='testata'><div class='nome'>Appartamento {appartamento}</div>{prova}</div>",
                 unsafe_allow_html=True)

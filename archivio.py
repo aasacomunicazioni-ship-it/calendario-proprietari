@@ -7,6 +7,7 @@ Regola di base: l'app aggiunge righe e cambia singole celle.
 from __future__ import annotations
 
 import csv
+import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -217,13 +218,23 @@ def chiave_movimento(campi: dict) -> tuple:
     return giorno, str(campi.get("Appartamento", "")).strip(), str(campi.get("Movimento", "")).strip()
 
 
+def copia(dati: dict[str, list[Voce]]) -> dict[str, list[Voce]]:
+    """Una copia da poter cambiare: molto più veloce di deepcopy, perché le celle sono solo testi e numeri."""
+    return {nome: [Voce(v.scheda, v.riga, dict(v.campi)) for v in voci] for nome, voci in dati.items()}
+
+
 class Archivio:
     """Logica comune. Le sottoclassi dicono solo come leggere e scrivere."""
 
     di_prova = False
 
-    def _leggi_schede(self) -> dict[str, list[list]]:
+    def _leggi_schede(self, solo: tuple[str, ...] = ()) -> dict[str, list[list]]:
+        """Tutte le schede, o almeno quelle in `solo`."""
         raise NotImplementedError
+
+    def prendi_rilette(self) -> dict[str, list[Voce]]:
+        """Le schede com'erano subito dopo l'ultima scrittura fatta da qui, se Google le ha già rimandate."""
+        return {}
 
     def _salva(self, righe: list[dict], modifiche: list[dict], sposta: dict | None = None) -> None:
         """Aggiunge righe, cambia celle e sposta una riga in un'altra scheda: o tutto o niente."""
@@ -233,10 +244,17 @@ class Archivio:
         """Toglie le righe da tutte le sezioni. Si ferma se non sono più quante ne vedeva chi ha confermato."""
         raise NotImplementedError
 
-    def leggi(self) -> dict[str, list[Voce]]:
-        schede = self._leggi_schede()
+    def leggi(self, solo: Iterable[str] = ()) -> dict[str, list[Voce]]:
+        """Le righe di ogni scheda. Con `solo` legge soltanto quelle: su Google ogni scheda in più è attesa."""
+        solo = tuple(solo)
+        return self._interpreta(self._leggi_schede(solo) if solo else self._leggi_schede(), solo)
+
+    @staticmethod
+    def _interpreta(schede: dict[str, list[list]], solo: tuple[str, ...] = ()) -> dict[str, list[Voce]]:
         risultato = {}
         for nome, colonne in COLONNE.items():
+            if solo and nome not in solo:
+                continue
             if nome not in schede:
                 if nome in FACOLTATIVE:
                     risultato[nome] = []
@@ -271,7 +289,7 @@ class Archivio:
         quando = quando or adesso()
         presenti = {}
         if any(scheda == ARRIVI for scheda, _ in righe):
-            presenti = {chiave_movimento(v.campi): v for v in self.leggi()[ARRIVI]}
+            presenti = {chiave_movimento(v.campi): v for v in self.leggi((ARRIVI,))[ARRIVI]}
         nuove, risultato = [], []
         modifiche = [self._modifica(v, {"Octorate": ANNULLATO}) for v in annulla]
         if messaggio:
@@ -346,8 +364,10 @@ class Archivio:
 class FoglioCollegato(Archivio):
     """Il foglio Google vero, raggiunto con lo script collegamento_foglio.gs."""
 
-    def __init__(self, indirizzo: str):
-        self._indirizzo = indirizzo.strip()
+    def __init__(self, indirizzo: str, subito: bool = False):
+        """`subito`: le letture non aspettano chi sta scrivendo, e non lo fanno aspettare. Lo usano i siti."""
+        self._indirizzo, self._subito = indirizzo.strip(), subito
+        self._mio = threading.local()  # l'archivio è di tutti, ma ognuno rilegge quello che ha scritto lui
 
     def _chiama(self, **richiesta) -> dict:
         try:
@@ -363,14 +383,26 @@ class FoglioCollegato(Archivio):
             raise ErroreArchivio(dati.get("errore", "Il foglio Google ha dato un errore."))
         return dati
 
-    def _leggi_schede(self):
-        return self._chiama(azione="leggi")["schede"]
+    def _leggi_schede(self, solo=()):
+        return self._chiama(azione="leggi", schede=list(solo), subito=self._subito)["schede"]
+
+    def _scrivi(self, **richiesta) -> None:
+        """Con la risposta tornano le sezioni aggiornate: così il sito non deve rileggere il foglio."""
+        self._mio.schede = None
+        self._mio.schede = self._chiama(**richiesta, rileggi=list(DA_SVUOTARE) if self._subito else []).get("schede")
+
+    def prendi_rilette(self):
+        schede, self._mio.schede = getattr(self._mio, "schede", None), None
+        try:
+            return self._interpreta(schede, tuple(DA_SVUOTARE)) if schede else {}
+        except ErroreArchivio:
+            return {}  # è già salvato: si rilegge tutto come prima
 
     def _salva(self, righe, modifiche, sposta=None):
-        self._chiama(azione="salva", righe=righe, modifiche=modifiche, sposta=sposta)
+        self._scrivi(azione="salva", righe=righe, modifiche=modifiche, sposta=sposta)
 
     def svuota(self, attese):
-        self._chiama(azione="svuota", attese=attese)
+        self._scrivi(azione="svuota", attese=attese)
 
 
 class ArchivioProva(Archivio):
@@ -383,7 +415,7 @@ class ArchivioProva(Archivio):
         for nome, elenco in (righe or {}).items():
             self._schede[nome].extend(list(r) for r in elenco)
 
-    def _leggi_schede(self):
+    def _leggi_schede(self, solo=()):
         return {n: [list(r) for r in righe] for n, righe in self._schede.items()}
 
     def _salva(self, righe, modifiche, sposta=None):

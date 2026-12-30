@@ -27,14 +27,14 @@ class CostiCollegati:
 
         `tolte` sono i check-out cancellati, con l'appartamento. Restituisce quante righe sono cambiate.
         """
-        righe = [{"scheda": p.appartamento, "uscita": str(p.partenza), "entrata": str(p.arrivo),
+        righe = [{"scheda": p.appartamento, "uscita": str(p.partenza), "entrata": str(p.arrivo or ""),
                   "persone": p.persone or "", **p.altro} for p in prenotazioni]
         return self._chiedi(azione="salva", righe=righe, togli=[{"scheda": a, "uscita": str(g)} for a, g in tolte])
 
     def leggi(self, da: date, a: date) -> tuple[list[Prenotazione], list[str]]:
         """I soggiorni con un arrivo o una partenza tra due giorni compresi, e le righe da correggere a mano."""
         dati = self._chiedi(azione="leggi", da=str(da), a=str(a))
-        return [Prenotazione(r["scheda"], date.fromisoformat(r["entrata"]), date.fromisoformat(r["uscita"]),
+        return [Prenotazione(r["scheda"], date.fromisoformat(r["entrata"]) if r["entrata"] else None, date.fromisoformat(r["uscita"]),
                              int(r["persone"])) for r in dati["righe"]], dati["problemi"]
 
     def _chiedi(self, **richiesta) -> dict:

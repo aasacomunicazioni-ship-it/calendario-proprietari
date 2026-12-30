@@ -14,10 +14,18 @@ MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", 
 _RICHIESTA = re.compile(r"\b(?:report|riepilog\w*|riassunt\w*|resocont\w*|elenc\w*|lista|mostra(?:mi)?|fammi vedere|"
                         r"(?:che )?cosa (?:ho|hai|c'è|abbiamo)|quali|quant[ei] (?:prenotazion|puliz|arriv|partenz|check)\w*)\b")
 
+_DOMANDA = re.compile(r"\?|\b(?:report|riepilog|riassunt|resocont|mostra|fammi|quali|quant)")
+
 
 def chiede_report(testo: str, oggi: date) -> bool:
     """Se nel messaggio ci sono soggiorni è un calendario da salvare, anche se comincia con "ti mando l'elenco"."""
-    return bool(_RICHIESTA.search(testo.lower().replace("’", "'"))) and not leggi_frasi(testo, oggi)[0]
+    scritto = testo.lower().replace("’", "'")
+    if not _RICHIESTA.search(scritto):
+        return False
+    trovati = leggi_frasi(testo, oggi)[0]
+    if trovati and not any(s.arrivo for s in trovati):  # "quali check-out ho dal 5 gennaio?" è una domanda
+        return bool(_DOMANDA.search(scritto))
+    return not trovati
 
 
 def mese_chiesto(testo: str, oggi: date) -> date | None:
@@ -53,7 +61,7 @@ def report(movimenti: list[Voce], mese: date | None, oggi: date) -> str:
     righe = []
     for arrivo, partenza in coppie:
         persone = (partenza or arrivo).testo("Numero persone")
-        date_ = [f"{parola} {v.giorno('Data'):%d/%m/%Y}" for parola, v in (("dal", arrivo), ("al", partenza)) if v]
+        date_ = [f"check-out {partenza.giorno('Data'):%d/%m/%Y}"] if not arrivo else [f"{parola} {v.giorno('Data'):%d/%m/%Y}" for parola, v in (("dal", arrivo), ("al", partenza)) if v]
         righe.append(f"- {' '.join(date_)}" + (f", {_conta(int(persone), 'persona', 'persone')}"
                                                if persone.isdigit() else ""))
     pulizie = sum(dentro(partenza) for _, partenza in coppie)

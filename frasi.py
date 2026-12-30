@@ -22,12 +22,14 @@ _DATA = re.compile(
     rf"|(?P<g2>\d{{1,2}})\s*(?:di\s+)?(?P<m2>{_MESE})(?:\s*(?:del\s+)?(?P<a2>20\d\d))?"
     rf"|(?P<g3>\d{{1,2}})\s+(?P<m3>\d{{1,2}})\s+(?P<a3>20\d\d))(?!\d)")
 _FRA = r"\s*(?:-|–|—|→|>|/|\be\b|\ba\b|\bal\b|\bfino\s+al?\b|\bsino\s+al?\b)\s*(?:il\s+)?"
+_USCITA = re.compile(r"\bcheck[\s-]?out|\bpart(?:enz|e\b|ono\b|iamo\b|irann|irà)|\buscit|\besc(?:e|ono)\b|\bout\b|\bfino\s+al?\b")
+_INGRESSO = re.compile(r"\barriv|\bentr|\bingress|\bcheck[\s-]?in\b|\bdal\b|\bnott")
 _CANCELLATA = re.compile(r"\b(?:cancell|annull|disdett|disdic|elimin|togli)")
 
 
 @dataclass
 class Soggiorno:
-    arrivo: date
+    arrivo: date | None  # None: c'è solo il check-out
     partenza: date
     persone: int = 0
     cancellata: bool = False
@@ -53,6 +55,7 @@ def prepara(testo: str, oggi: date) -> str:
     t = re.sub(r"(?m)^\s*\[?\d{1,2}/\d{1,2}/\d{2,4},?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\]?\s*-?", " ", t)
     t = re.sub(r"\b\d{1,2}:\d{2}\b|\b(?:alle|ore|h)\s+\d{1,2}(?:[:.]\d{2})?\b", " ", t)
     t = "\n".join(_mese_nel_titolo(t.splitlines()))
+    t = "\n".join(_elenco_di_uscite(r) for r in t.splitlines())
     # il mese detto una volta sola: "5-8 gennaio", "dal 5 al 8/1", "dal 5 gennaio al 8"
     fine = rf"\d{{1,2}}\s*(?:di\s+)?{_MESE}|\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?(?![/\d])"
     t = re.sub(rf"(?<![\d/.\-])(\d{{1,2}})({_FRA})(?={fine})", _primo_giorno(t), t)
@@ -63,6 +66,34 @@ def prepara(testo: str, oggi: date) -> str:
 
 
 _SOLO = rf"(\d{{1,2}})\b(?!\s*(?:[/.:-]\s*\d|(?:di\s+)?{_MESE}|{_PERSONE}|nott|adult|bambin))"
+
+
+def _elenco_di_uscite(riga: str) -> str:
+    """In "check-out il 5, 8 e 12 gennaio" ogni giorno prende il mese dell'ultimo."""
+    if not _USCITA.search(riga) or _INGRESSO.search(riga):
+        return riga
+    prima = None
+    while prima != riga:
+        prima = riga
+        for m in reversed(list(re.finditer(r"(?<![\d/.\-])(\d{1,2})(?=\s*(?:,\s*(?:e\s+)?|\be\s+)(?:il\s+)?(?=\d))", riga))):
+            seguente = _DATA.search(riga, m.end())
+            if seguente and re.fullmatch(r"\s*(?:,\s*(?:e\s+)?|e\s+)(?:il\s+)?", riga[m.end():seguente.start()]):
+                giorno, mese, anno = _pezzi(seguente)
+                if int(m[1]) > giorno:  # "il 30 e 2 gennaio"
+                    mese, anno = (12, anno and anno - 1) if mese == 1 else (mese - 1, anno)
+                riga = f"{riga[:m.end()]}/{mese}{f'/{anno}' if anno else ''}{riga[m.end():]}"
+    return riga
+
+
+def _solo_uscite(testo: str, oggi: date) -> bool:
+    """Si parla solo di check-out: nessun arrivo, nessun "dal... al..." e la parola viene prima delle date."""
+    date_ = _date(testo, oggi)
+    if not date_ or _INGRESSO.search(testo):
+        return False
+    if any(re.fullmatch(r"\s*(?:-|–|—|→|>|/|al?|fino al?|sino al?)\s*(?:il\s+)?", testo[a[1]:b[0]])
+           for a, b in zip(date_, date_[1:])):
+        return False
+    return bool(_USCITA.search(testo if len(date_) == 1 else testo[:date_[0][0]]))
 
 
 def _mese_nel_titolo(righe: list[str]) -> list[str]:
@@ -117,6 +148,10 @@ def _pezzi(m: re.Match) -> tuple[int, int, int]:
             anno + 2000 if 0 < anno < 100 else anno)
 
 
+def cancella(testo: str) -> bool:
+    return bool(_CANCELLATA.search(testo.lower()))
+
+
 def ha_date(testo: str) -> bool:
     return bool(_DATA.search(testo))
 
@@ -162,7 +197,8 @@ def leggi_frasi(testo: str, oggi: date) -> tuple[list[Soggiorno], bool]:
     gruppi: list[tuple[str, int]] = []
     for riga in righe:
         quante = len(_date(riga, oggi))
-        if gruppi and (quante == 0 or gruppi[-1][1] == 0 or (gruppi[-1][1] == quante == 1
+        elenco = bool(gruppi) and quante == 1 and not _INGRESSO.search(riga) and _solo_uscite(gruppi[-1][0], oggi)
+        if gruppi and (elenco or quante == 0 or gruppi[-1][1] == 0 or (gruppi[-1][1] == quante == 1
                                                           and not re.search(r"\bnott", gruppi[-1][0]))):
             gruppi[-1] = (f"{gruppi[-1][0]} \n {riga}", gruppi[-1][1] + quante)
         else:
@@ -177,6 +213,8 @@ def leggi_frasi(testo: str, oggi: date) -> tuple[list[Soggiorno], bool]:
 
 def _leggi_gruppo(testo: str, oggi: date) -> tuple[list[Soggiorno], bool]:
     date_, coppie, dubbi, i = _date(testo, oggi), [], False, 0
+    if _solo_uscite(testo, oggi):
+        coppie, i = [(inizio, fine, None, giorno) for inizio, fine, giorno, _ in date_], len(date_)
     while i < len(date_):
         inizio, fine, arrivo, _ = date_[i]
         dopo = testo[fine:date_[i + 1][0] if i + 1 < len(date_) else len(testo)]

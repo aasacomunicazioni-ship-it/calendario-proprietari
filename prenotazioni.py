@@ -53,6 +53,13 @@ class Foglio:
         return "arrivo" in self.colonne and ("partenza" in self.colonne or "notti" in self.colonne)
 
     @property
+    def solo_uscite(self) -> bool:
+        """C'è la colonna della partenza e nessun'altra con delle date: un arrivo dal titolo strano non va perso."""
+        uscita = self.colonne.get("partenza")
+        return uscita is not None and "arrivo" not in self.colonne and not any(
+            _e_data(c) for r in self.righe for n, c in enumerate(r) if n != uscita)
+
+    @property
     def impronta(self) -> tuple:
         return tuple(self.titoli.items())
 
@@ -61,7 +68,7 @@ class Foglio:
 class Prenotazione:
     """Un soggiorno, senza nomi. `altro` ha le voci del file dei costi: portale, prezzo, adulti..."""
     appartamento: str
-    arrivo: date
+    arrivo: date | None  # None: il proprietario ha mandato solo il check-out
     partenza: date
     persone: int = 0
     altro: dict = field(default_factory=dict)
@@ -188,8 +195,10 @@ def capisci(frase: str, elenco) -> Richiesta:
 
 
 def leggi_prenotazioni(foglio: Foglio, colonne: dict[str, int], appartamento: str, richiesta: Richiesta,
-                       elenco: dict, oggi: date, lettura: Lettura, viste: dict) -> None:
-    """Aggiunge a `lettura` un arrivo e una partenza per ogni prenotazione della scheda."""
+                       elenco: dict, oggi: date, lettura: Lettura, viste: dict, solo_uscita: bool = False) -> None:
+    """Aggiunge a `lettura` un arrivo e una partenza per ogni prenotazione della scheda.
+
+    Con `solo_uscita` va bene anche una riga che ha solo il giorno di partenza."""
     dove = f"{foglio.nome}, riga" if foglio.nome else "Riga"
     if len(foglio.righe) + foglio.prima - 1 > RIGHE_MASSIME:
         lettura.problemi.append(f"Il file è troppo lungo: leggo solo le prime {RIGHE_MASSIME} righe.")
@@ -203,7 +212,7 @@ def leggi_prenotazioni(foglio: Foglio, colonne: dict[str, int], appartamento: st
                 else appartamento
             if richiesta.appartamenti and nome not in richiesta.appartamenti:
                 continue
-            giorni = _giorni(valori, colonne, oggi)
+            giorni = _giorni(valori, colonne, oggi, solo_uscita)
         except ValueError as e:
             lettura.problemi.append(f"{dove} {numero}: {e}.")
             continue
@@ -220,6 +229,8 @@ def leggi_prenotazioni(foglio: Foglio, colonne: dict[str, int], appartamento: st
         if len(giorni) == 2 and len(richiesta.movimenti) == 2:
             lettura.prenotazioni.append(Prenotazione(nome, giorni["Arrivo"], giorni["Partenza"], persone or 0,
                                                      _per_i_costi(valori)))
+        elif solo_uscita and list(giorni) == ["Partenza"]:
+            lettura.prenotazioni.append(Prenotazione(nome, None, giorni["Partenza"], persone or 0, _per_i_costi(valori)))
         for movimento, giorno in giorni.items():
             if movimento not in richiesta.movimenti:
                 continue
@@ -258,11 +269,13 @@ def _appartamento(valore, della_scheda: str) -> str:
     return trovati.pop()
 
 
-def _giorni(valori: dict, colonne: dict, oggi: date) -> dict[str, date]:
+def _giorni(valori: dict, colonne: dict, oggi: date, solo_uscita: bool = False) -> dict[str, date]:
     giorni = {}
     for ruolo, movimento in (("arrivo", "Arrivo"), ("partenza", "Partenza")):
         if ruolo in colonne:
             if valori[ruolo] in (None, ""):
+                if solo_uscita and ruolo == "arrivo" and valori.get("partenza") not in (None, ""):
+                    continue
                 raise ValueError(f"manca il giorno di {ruolo}")
             try:
                 giorni[movimento] = giorno_scritto(valori[ruolo], oggi)
